@@ -1,12 +1,11 @@
 """Export a prepared application tree without building or fetching its dependencies."""
 import re
-import shlex
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
-from installer import desktop_entry, digest
+from installer import desktop_entry, desktop_options, digest, launcher
 
 
 def export(root, app, checksum, repo, app_id, runtime, signing_key):
@@ -20,7 +19,12 @@ def export(root, app, checksum, repo, app_id, runtime, signing_key):
         raise ValueError("install flatpak on the build host")
     arch = subprocess.check_output(["flatpak", "--default-arch"], text=True).strip()
     name, branch = runtime.split("/")
-    entry = Path(app["entry"])
+    options = desktop_options(app)
+    gvfs = app["flatpak"].get("gvfs", False)
+    if type(gvfs) is not bool:
+        raise ValueError("flatpak.gvfs must be true or false")
+    extra = ["--filesystem=xdg-run/gvfs", "--filesystem=xdg-run/gvfsd",
+             "--talk-name=org.gtk.vfs.*"] if gvfs else []
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
         files = stage / "files"
@@ -29,22 +33,19 @@ def export(root, app, checksum, repo, app_id, runtime, signing_key):
             raise ValueError("payload changed during export")
         (stage / "metadata").write_text(
             f"[Application]\nname={app_id}\nruntime={name}/{arch}/{branch}\n")
-        script = ('#!/bin/sh\nset -eu\nexport WIN2FREE_DATA="$XDG_DATA_HOME"\n'
-                  'mkdir -p "$WIN2FREE_DATA"\n'
-                  f'cd {shlex.quote(str(Path("/app/lib/app") / entry.parent))}\n')
-        wine = app["strategy"] == "wine"
-        if wine:
-            script += 'export WINEPREFIX="$WIN2FREE_DATA/prefix"\n'
-        script += 'exec ' + ('wine ' if wine else '') + shlex.quote('./' + entry.name) + ' "$@"\n'
         (files / "bin").mkdir()
-        launcher = files / "bin" / app["id"]
-        launcher.write_text(script)
-        launcher.chmod(0o755)
+        binary = files / "bin" / app["id"]
+        binary.write_text(launcher(app, Path("/app/lib/app")))
+        binary.chmod(0o755)
+        if "icon" in options:
+            icons = files / "share/icons/hicolor/256x256/apps"
+            icons.mkdir(parents=True)
+            shutil.copyfile(files / "lib/app" / options["icon"], icons / f"{app_id}.png")
         applications = files / "share" / "applications"
         applications.mkdir(parents=True)
-        (applications / f"{app_id}.desktop").write_text(desktop_entry(app))
+        (applications / f"{app_id}.desktop").write_text(desktop_entry(app, flatpak_id=app_id))
         subprocess.run(["flatpak", "build-finish", "--socket=wayland", "--socket=fallback-x11",
-                        "--share=ipc", "--command=" + app["id"], stage], check=True)
+                        "--share=ipc", *extra, "--command=" + app["id"], stage], check=True)
         repo.mkdir(parents=True, exist_ok=True)
         sign = ["--gpg-sign=" + signing_key] if signing_key else []
         subprocess.run(["flatpak", "build-export", *sign, "--subject=" + app["version"],

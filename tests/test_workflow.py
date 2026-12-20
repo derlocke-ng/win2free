@@ -107,3 +107,76 @@ class Workflow(unittest.TestCase):
         repo = self.root / "repo"
         self.cli("flatpak", repo)
         self.assertIn("app/org.example.PocketNote/", self.invoke("flatpak", "repo", "--branches", repo))
+
+    def test_multi_file_handoff(self):
+        self.recipe.update(strategy="wine", entry="editor.exe", dependencies=["winepath"],
+                           desktop=dict(mime_types=["text/plain"], wm_class="editor.exe"))
+        self.entry.rename(self.app / "payload/editor.exe")
+        self.write()
+        for tool, content in {"wine": 'printf "%s\\n" "$@"',
+                              "winepath": 'printf "win:%s\\n" "$2"'}.items():
+            path = self.root / tool
+            path.write_text("#!/bin/sh\n" + content + "\n")
+            path.chmod(0o755)
+        self.cli("build", self.bundle)
+        self.invoke(self.bundle / "install.sh", "install")
+        for field in (" %F", "MimeType=text/plain;", "StartupWMClass=editor.exe"):
+            self.assertIn(field, self.desktop.read_text())
+        folder = self.root / "gvfs/smb-share:server=files,share=team"
+        folder.mkdir(parents=True)
+        files = [folder / "O'Brien $5.txt", folder / "Ä & B.txt"]
+        for file in files:
+            file.touch()
+        self.cli("doctor", "--file", files[0])
+        self.assertEqual(self.invoke(self.run_app, *files).splitlines(),
+                         ["./editor.exe", *[f"win:{f}" for f in files]])
+        files[0].unlink()
+        self.cli("doctor", "--file", files[0], fail=True)
+        self.invoke(self.run_app, *files, fail=True)
+        self.invoke(self.run_app, "smb://files/team", fail=True)
+
+    def test_invalid_desktop_settings(self):
+        for config in ({"icon": "../bad.png"}, {"wm_class": "Bad\nExec=other"},
+                       {"mime_types": ["text/plain;"]}, {"chooser": True}):
+            self.recipe["desktop"] = config
+            self.write()
+            self.cli("check", fail=True)
+
+    @unittest.skipUnless(shutil.which("flatpak") and shutil.which("ostree"), "requires OSTree")
+    def test_flatpak_gvfs_opt_in(self):
+        repo = self.root / "repo"
+        self.recipe["desktop"] = {"mime_types": ["text/plain"]}
+        for enabled in (False, True):
+            self.recipe["flatpak"]["gvfs"] = enabled
+            self.write()
+            self.cli("flatpak", repo)
+            arch = self.invoke("flatpak", "--default-arch").strip()
+            ref = f"app/org.example.PocketNote/{arch}/stable"
+            meta = self.invoke("ostree", f"--repo={repo}", "cat", ref, "/metadata")
+            self.assertEqual("xdg-run/gvfs" in meta, enabled)
+            self.assertEqual("org.gtk.vfs.*" in meta, enabled)
+            self.assertNotIn("filesystems=host", meta)
+            desktop = self.invoke("ostree", f"--repo={repo}", "cat", ref,
+                                  "/export/share/applications/org.example.PocketNote.desktop")
+            self.assertIn(" %F", desktop)
+
+    def test_paired_release(self):
+        plan = self.root / "plan.json"
+        def suite(*args, fail=False):
+            return json.loads(self.invoke(sys.executable, ROOT / "win2free.py", "suite",
+                                          plan, *args, fail=fail))
+
+        self.assertIn("rights", suite("--new")["needs_input"])
+        record = dict.fromkeys(json.loads(plan.read_text()), "fixture")
+        record.update(server="windows", client="wine", delivery="vendor",
+                      order="server-first", evidence={})
+        plan.write_text(json.dumps(record))
+        report = suite(fail=True)
+        self.assertIn("previous client", report["pending"]["transition"])
+        record["evidence"] = dict.fromkeys(report["pending"], "test record #1")
+        record["evidence"]["revision"] = report["revision"]
+        plan.write_text(json.dumps(record))
+        self.assertFalse(suite()["pending"])
+        record["schema"] = "2"
+        plan.write_text(json.dumps(record))
+        self.assertIn("recovery", suite(fail=True)["pending"])

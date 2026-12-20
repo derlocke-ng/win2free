@@ -1,0 +1,26 @@
+{
+  "id": "notepad-plus-plus",
+  "name": "Notepad++",
+  "version": "8.9.9.1",
+  "description": "Edit text and source files in Notepad++ using Wine.",
+  "license": "GPL-3.0 with upstream clarifications and exceptions (see license.txt)",
+  "source": "https://notepad-plus-plus.org/downloads/v8.9.9.1/",
+  "target": "Linux x86_64 with Wine and X11 or XWayland",
+  "requirements": "64-bit Wine, winepath and desktop-file-utils",
+  "strategy": "wine",
+  "rationale": "Use the upstream Win32 editor and Scintilla UI unchanged. Keep settings in the dedicated prefix.",
+  "entry": "notepad++.exe",
+  "dependencies": ["winepath", "update-desktop-database"],
+  "desktop": {
+    "icon": "notepad-plus-plus.png",
+    "wm_class": "notepad++.exe",
+    "chooser": true,
+    "mime_types": ["text/plain", "text/x-python", "text/x-csrc", "text/x-c++src", "text/markdown", "application/json", "application/xml", "application/x-yaml"]
+  },
+  "workload": "Open text files from the desktop, drop another file, edit, save and reopen from Linux.",
+  "limitations": "Wine cannot open arbitrary SMB URIs. Mount shares through Linux first. Windows-only plugins and updaters require separate testing.",
+  "tests": {
+    "startup": "", "workload": "", "persistence": "", "restart": "",
+    "update": "", "rollback": "", "uninstall": ""
+  }
+}

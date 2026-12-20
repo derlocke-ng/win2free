@@ -59,3 +59,25 @@ Treat any upstream data and installer scripts as untrusted until reviewed.
 - Hand over the app package or repository, installation and rollback commands,
   data location, license obligations and unresolved issues. Sign published
   releases and verify them from a clean client. Never publish without permission.
+
+## Desktop and enterprise acceptance
+
+Use the [Notepad++ walkthrough](examples/notepad-plus-plus/README.md) as a
+worked example. Separate runtime compatibility from deployment. Record real
+process architecture, installer privileges, COM and .NET requirements,
+background services, database drivers, license servers, print paths and
+vendor support boundaries. Test with non-production data and a least-privilege
+test identity. An installer completing does not establish app compatibility.
+
+Use `doctor` for direct-install prerequisites. Budget extra space for prefixes,
+caches, staging, rollback and user data. Time cold starts on target hardware.
+Keep user settings and credentials outside the release. Test a profile created
+by the previous version and restore a backup if it migrates incompatibly.
+
+For documents, configure only supported MIME types. Test the menu, Open With,
+a multi-file selection, a drag from the real file manager, clipboard both ways,
+and a save verified by a second program. Exercise the desktop portal and a
+real authenticated share when required. Test locked files, concurrent edits,
+read-only access, disconnect, reconnect and clean cancellation. Never silently
+replace remote editing with a temporary local copy. Explicitly record desktop,
+compositor, portal backend and whether mounted storage was real or simulated.
