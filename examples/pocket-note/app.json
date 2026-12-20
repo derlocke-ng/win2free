@@ -1,0 +1,26 @@
+{
+  "id": "pocket-note",
+  "name": "Pocket Note",
+  "version": "0.1.0",
+  "description": "Write and save a single local note.",
+  "license": "0BSD",
+  "source": "Bundled original example, payload/note.py",
+  "target": "Linux graphical session",
+  "requirements": "Python 3, PyGObject and GTK 3",
+  "strategy": "native",
+  "rationale": "Python and GTK run directly on Linux. Store the note under WIN2FREE_DATA.",
+  "entry": "note.py",
+  "flatpak": {"id": "org.example.PocketNote", "runtime": "org.gnome.Platform/50"},
+  "dependencies": [],
+  "workload": "Enter a multiline note, save, close, reopen and compare the text.",
+  "limitations": "Single document. Only open one instance at a time.",
+  "tests": {
+    "startup": "",
+    "workload": "",
+    "persistence": "",
+    "restart": "",
+    "update": "",
+    "rollback": "",
+    "uninstall": ""
+  }
+}

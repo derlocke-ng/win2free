@@ -1,60 +1,111 @@
-# win2free
-AI-driven actual freedom generator aka port Windows desktop and server software to run on Linux and be compatible with the Kiwi Network
+# Win2Free
 
-## Direction for future agents
+Give an AI coding agent a Windows app and a Linux workload. The agent chooses
+how to make the app work, ports or adapts it, and packages the result. Win2Free
+provides the [agent instructions](AGENTS.md), a per-app recipe, validation,
+desktop packaging and a test record. **The finished app runs independently.**
 
-Help make individual Windows applications usable on Linux. Prefer a native Linux
-port when source and licensing permit it; otherwise evaluate an existing
-compatibility layer such as Wine, or a supported virtual machine when a native
-port or compatibility layer is insufficient. Choose an approach per application
-rather than assuming every Windows program can run in a container.
+Start an agent in this checkout with a request like this one.
 
-Build tools and repeatable workflows that make porting and integrating software
-easier, using the existing Kiwi build and runtime foundations rather than
-replacing them. The goal is for Linux clients to use Windows desktop software
-seamlessly, including applications that depend on Windows server software
-adapted to run on Linux.
+> Make version 2.4 of my editor work on Fedora Silverblue. Source and a sample
+> document are in the attached folder. Follow AGENTS.md. I need to open the
+> document, edit it and reopen the saved copy after an update. Choose a viable
+> route, deliver a desktop app, and tell me what you actually tested.
 
-Prioritize these environments:
+The agent does the porting. The CLI packages a prepared application tree.
+No model key, background service or global Win2Free installation is required.
+See the [longer-term goals](ROADMAP.md) for CoreOS and Kiwi Network.
 
-- **Fedora CoreOS:** favor reproducible, non-interactive server deployments with
-  Podman and systemd/Quadlet, using kiwi-modules as the basis and integrating
-  with kiwi-server logic. Keep application data in persistent volumes and
-  configuration outside the container image; account for immutable hosts,
-  updates, restarts, and SELinux.
-- **Fedora Silverblue and Bluefin:** favor desktop-friendly packaging and
-  installation that respect the immutable base system and integrate desktop
-  applications with kiwi-updater. Consider AppImage with Gear Lever or Appshelf,
-  or a Flatpak repository, where appropriate. Consider GUI, audio, graphics,
-  device access, and user data; do not assume a server container provides
-  desktop integration.
-- **Kiwi Network:** establish the actual topology, services, policies, and
-  constraints with the user before designing integrations. Make endpoints and
-  network settings configurable, and test the relevant DNS, connectivity,
-  authentication, and intermittent-network behavior without assuming a
-  particular architecture.
+## Try it locally
 
-For each application, future agents should:
+Use Linux with Python 3.10+ and a regular user account. Pocket Note is a
+small native GTK example for testing packaging. It is not a Windows port.
+Pick one path below. Both create a searchable desktop entry.
 
-1. Record the target version, required Windows features, dependencies, license,
-   expected workloads, and deployment environment. Ask for missing information
-   rather than inventing requirements.
-2. Select and explain the least invasive viable approach, including known
-   limitations and any required Windows licenses or external components.
-3. Produce reproducible build and deployment instructions or automation, with
-   persistent data, configuration, automatic updates, and rollback considered.
-   Integrate with the relevant Kiwi tools after checking their actual interfaces;
-   do not invent integration APIs or duplicate existing functionality.
-4. Use least privilege, preserve SELinux protections, avoid embedding secrets,
-   and document any necessary host or network access. Plan signed releases and
-   verification of provenance, signatures, and integrity for build inputs and
-   distributed artifacts; use secure key management and fail closed on failed
-   verification.
-5. Test installation, startup, representative functionality, persistence,
-   restart, automatic updates, rollback, and verification failures on the
-   intended platform. Where a desktop application needs a server, test the
-   complete client-server workflow under the relevant network conditions.
-   Report what was tested and what remains unverified.
+### Flatpak and your own local repository
 
-This is a direction for future work, not a claim that any particular application
-or platform is already supported.
+Requires Flatpak and a user Flathub remote for the GNOME runtime. The export
+uses the build host's architecture. Start in the checkout.
+
+```sh
+python3 win2free.py flatpak examples/pocket-note dist/repo
+flatpak --user install flathub org.gnome.Platform//50
+flatpak --user remote-add --if-not-exists --no-gpg-verify win2free-local "file://$PWD/dist/repo"
+flatpak --user install win2free-local org.example.PocketNote
+flatpak run org.example.PocketNote
+```
+
+Use the unsigned remote **only for your own trusted local build**. Keep the
+repo at that path. Re-export a changed version to the same directory and run
+`flatpak --user update org.example.PocketNote`. View history with
+`flatpak --user remote-info --log win2free-local org.example.PocketNote`.
+Roll back with `flatpak --user update --commit=COMMIT org.example.PocketNote`
+while that commit is available. Back up data before upgrades. Remove with
+`flatpak --user uninstall org.example.PocketNote`. Data lives under
+`~/.var/app/org.example.PocketNote/data`.
+
+For a shared repository, use an ID you control and a **fresh** repo. Supply
+`--gpg-sign FINGERPRINT` on every export to sign commits and repository
+metadata. Serve the resulting directory over HTTPS. Distribute the verified
+public key separately and configure clients with `flatpak remote-add
+--gpg-import=PUBLIC_KEY NAME HTTPS_URL`. Verify trust and rejection of an
+invalid signature before release. Hosting and signing are operator-managed.
+
+### Direct desktop install
+
+The example needs Python 3 with PyGObject and GTK 3 available to
+`/usr/bin/python3`. On Debian these are `python3-gi` and `gir1.2-gtk-3.0`.
+Use a fresh output directory for each build.
+
+```sh
+python3 win2free.py build examples/pocket-note dist/pocket-note
+dist/pocket-note/install.sh install
+~/.local/share/win2free/pocket-note/current/run --smoke-test
+```
+
+Open **Pocket Note** from the applications menu. Run `install.sh update`
+from a new or previous build to change versions with the app closed.
+`install.sh uninstall` keeps `~/.local/share/win2free-data/pocket-note`.
+Add `--purge` to remove that data. The generated repository also includes a
+[Kiwi manifest](https://github.com/derlocke-ng/kiwi-updater/blob/main/docs/app-authors.md)
+for optional user-scope installation. Review the installer, rights and
+dependencies before tagging a release as `v<VERSION>`. The embedded SHA-256
+detects payload changes. Authenticate the whole repository separately.
+
+## Make another app
+
+```sh
+python3 win2free.py init work/editor
+# Follow work/editor/AGENTS.md and prepare work/editor/payload/
+python3 win2free.py check work/editor
+python3 win2free.py build work/editor dist/editor
+# Or export with the recipe's Flatpak settings
+python3 win2free.py flatpak work/editor dist/repo
+python3 win2free.py report work/editor
+```
+
+Use [the example recipe](examples/pocket-note/app.json) for the field format.
+
+| Setting | Meaning |
+| --- | --- |
+| `id`, `version` | Stable lowercase slug and release version starting with a digit |
+| `strategy`, `entry` | `native` with an executable or `wine` with a runnable .exe, relative to payload/ |
+| `dependencies` | Additional host commands checked during direct installation |
+| `flatpak` | Leave null for direct installs or specify `id` and `runtime` as in the example |
+| `tests` | Agent observations tied to the recipe, payload and packaging code |
+
+Payloads must contain regular files and directories without symlinks. The
+entry starts in its own directory. Keep application files read-only and use
+`WIN2FREE_DATA` for persistent state. Wine gets a dedicated prefix there.
+The Flatpak exporter grants Wayland, fallback X11 and IPC. It does not fetch
+libraries, add Wine, or grant network, devices or home access. Verify runtime
+compatibility on the target. For more complex builds use flatpak-builder or
+the project's existing packaging.
+
+`check` validates inputs without running the app. `report` exits nonzero
+until all seven checks have evidence for this revision. It cannot verify
+the truth of manual notes. Re-run tests when the target environment changes.
+
+Run `python3 -m unittest discover -s tests -v` as a regular user. The suite
+uses temporary homes, a stand-in Wine command and, when available, a real
+Flatpak repository export. It does not certify third-party app compatibility.
